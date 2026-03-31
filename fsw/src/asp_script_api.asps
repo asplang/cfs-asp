@@ -1,0 +1,144 @@
+#
+# Asp Application function specifications.
+#
+
+include asp_custom_api
+
+include sys
+include type
+include collect
+include iter
+import math
+
+# Print function. Generates an information event.
+def print(*values, sep = ' ') = AspFunc_print
+
+#
+# Message sending functions.
+#
+# Create the data string with the encode_* functions.
+#
+# Usage:
+#   send_command(msg_id, fcn_code, data)
+#   send_telemetry(msg_id, data)
+# where:
+# - msg_id and fcn_code are integers.
+# - data is a string containing the binary content of the message.
+#
+def send_command(msg_id, fcn_code, data = '') = AspFunc_send_command
+def send_telemetry(msg_id, data = '') = AspFunc_send_telemetry
+
+#
+# Message receiving functions.
+#
+# The expect and receive_expected_message functions should be used together.
+# The best approach for receiving command acknowledgements is to call expect
+# prior to sending the command, and then call receive_message with no message
+# IDs specified to receive the acknowledgement. When no command is involved
+# (i.e., waiting for a new telemetry message), receive_message can be used
+# alone, this time specifying the message IDs; this usage is equivalent to
+# calling expect followed by receive_message with no message IDs specified.
+# In either case, after the receive_message call returns, no more messages are
+# expected, unless expect_more is True. If export_more is False (the default),
+# subsequent expected messages require a new call to expect and/or
+# received_message. When expect_more is True, the list of expected message IDs
+# remains unchanged, and will be used by the next call to receive_message.
+#
+# Multiple calls to expect accumulate message IDs. Also, calling
+# receive_message with message ID(s) specified adds to any previous list of
+# expected message IDs. Calling cancel_receive_message removes any message IDs
+# from the expected message ID list.
+#
+# The default period at which a message is polled for can be changed using
+# the set_default_poll_period function, which returns the previous setting.
+# The current setting can be queried with get_default_poll_period.
+#
+# If no message is received within the specified timeout period, one of two
+# things will happen. The default behaviour is to abort the script. The
+# set_receive_timeout_abort function can be called to change this behaviour to
+# return None in place of the type, msg_id, fcn_code, and data items in the
+# returned tuple.
+#
+# Interpret the returned data field with the decode_* functions.
+#
+# Usage:
+#   expect(msg_id, ...)
+#   type, msg_id, fcn_code, data = receive_message
+#   cancel_receive_message()
+#   s = get_default_poll_period()
+#   old_s = set_default_poll_period(s)
+# where:
+# - msg_ids is one or more integers.
+# - s, old_s, timeout_s and poll_period_s are integers or floats in seconds.
+# - type is 0 for command, 1 for telemetry.
+# - msg_id and fcn_code are normally integers. However, if the message is
+#   telemetry, fcn_code will be None.
+# - data is a string containing the binary content of the message.
+#
+def expect_messages(*msg_ids) = AspFunc_expect_messages
+def receive_message \
+    (*msg_ids, timeout_s = None, poll_period_s = None, expect_more = False) \
+    = AspFunc_receive_message
+def cancel_receive_message() = AspFunc_cancel_receive_message
+def get_receive_timeout_abort() = AspFunc_get_receive_timeout_abort
+def set_receive_timeout_abort(enable) = AspFunc_set_receive_timeout_abort
+def get_default_poll_period() = AspFunc_get_default_poll_period
+def set_default_poll_period(s) = AspFunc_set_default_poll_period
+
+#
+# Functions to encode from numeric values to bytes in local byte order.
+#
+# Each function returns a string containing a binary representation of the
+# given value using the local byte-ordering. Numeric values are range-checked
+# prior to encoding.
+#
+def encode_i8(x) = AspFunc_encode_i8
+def encode_u8(x) = AspFunc_encode_u8
+def encode_i16(x) = AspFunc_encode_i16
+def encode_u16(x) = AspFunc_encode_u16
+def encode_i32(x) = AspFunc_encode_i32
+def encode_f32(x) = AspFunc_encode_f32
+def encode_f64(x) = AspFunc_encode_f64
+def encode_str(str, len, fill = '\0') = AspFunc_encode_str
+
+#
+# Functions to decode from bytes in local byte order to numeric values.
+#
+# Each function returns the value of the binary representation in the given
+# string at the given offset, converted using the local byte-ordering.
+# For decode_str, the string is trimmed to the null-terminator, if found.
+# If the whole string field is desired, simply use substring indexing.
+#
+def decode_i8(str, offset = 0) = AspFunc_decode_i8
+def decode_u8(str, offset = 0) = AspFunc_decode_u8
+def decode_i16(str, offset = 0) = AspFunc_decode_i16
+def decode_u16(str, offset = 0) = AspFunc_decode_u16
+def decode_i32(str, offset = 0) = AspFunc_decode_i32
+def decode_f32(str, offset = 0) = AspFunc_decode_f32
+def decode_f64(str, offset = 0) = AspFunc_decode_f64
+def decode_str(str, len, offset = 0) = AspFunc_decode_str
+
+#
+# Time and sleep functions.
+#
+# Usage:
+#   t = get_time()
+#   t2 = add_time(t1, s)
+#   s = time_diff(t1, t2)
+#   c = compare_times(t1, t2)
+#   sleep(s)
+#   sleep_until(t)
+# where:
+# - t, t1, t2 are absolute time values represented as opaque 2-tuples.
+# - s is a duration in seconds and may be integer or float.
+# - c is a comparison value.
+#   - < 0 means less.
+#   - == 0 means equal.
+#   - > 0 means greater.
+#
+def get_time() = AspFunc_get_time
+def add_time(t, s) = AspFunc_add_time
+def time_diff(t1, t2) = AspFunc_time_diff
+def compare_times(t1, t2) = AspFunc_compare_times
+def sleep(s) = AspFunc_sleep
+def sleep_until(t) = AspFunc_sleep_until
