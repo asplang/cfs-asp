@@ -10,9 +10,9 @@ This application hosts Asp within the cFS platform.
 
 - cFS Framework (cFE, OSAL, PSP)
 
-    - An integrated bundle can be obtained at https://github.com/nasa/cfs.
+    - An integrated bundle can be obtained [here](https://github.com/nasa/cfs).
 
-- Asp, available at https://github.com/asplang/asp.
+- Asp, available [here](https://github.com/asplang/asp).
 
     - Build and install Asp for the target environment according to the
       instructions and ensure that the Asp generator, compiler and engine
@@ -23,4 +23,4 @@ This application hosts Asp within the cFS platform.
       `ASP_SPEC_FILE` to the generated asp\_script\_api.aspec file for the
       benefit of script writers.
 
-    - For more information on Asp, see https://asplang.org.
+    - For more information on Asp, see this [site](https://asplang.org).
