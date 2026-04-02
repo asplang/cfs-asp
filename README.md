@@ -53,5 +53,5 @@ Configuration tables define the following items.
 Ensure the total number of bytes inferred by the engine configurations does not
 exceed `ASP_MAX_ENGINE_MEMORY`. Any engine may be disabled by specifying zero
 for either the number of code bytes or the number of data entries. A new table
-may be loaded when none of the current engines are idle (i.e., not running a
+may be loaded when all of the current engines are idle (i.e., not running a
 script).
