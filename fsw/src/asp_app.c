@@ -864,6 +864,8 @@ static int32 StepEngines(void)
            script to start waiting (again), but that will be handled in a
            subsequent call. */
         engineData->context.runResult = AspStep(&engineData->engine);
+        if (ASP_AppData.maxInstructionsPerKick > 0)
+            ASP_AppData.remainingInstructionCount--;
         switch (engineData->context.runResult)
         {
             case AspRunResult_OK:
