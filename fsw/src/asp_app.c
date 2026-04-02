@@ -488,6 +488,8 @@ static void ProcessResetAllEnginesCommand(const CFE_MSG_Message_t *msg)
     CFE_EVS_SendEvent
         (ASP_COMMAND_RESET_ALL_ENGINES_EID, CFE_EVS_EventType_INFORMATION,
          "ASP: All engines reset");
+
+    ASP_AppData.commandCount++;
 }
 
 static void ProcessKickCommand(const CFE_MSG_Message_t *msg)
@@ -501,6 +503,8 @@ static void ProcessKickCommand(const CFE_MSG_Message_t *msg)
     if (ASP_AppData.maxInstructionsPerKick > 0)
         ASP_AppData.remainingInstructionCount =
             ASP_AppData.maxInstructionsPerKick;
+
+    ASP_AppData.commandCount++;
 }
 
 static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
@@ -508,7 +512,10 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
     CFE_Status_t status = CFE_SUCCESS;
 
     if (!VerifyCommandLength(msg, sizeof(ASP_StartScriptCmd_t)))
+    {
+        ASP_AppData.errorCount++;
         return;
+    }
 
     const ASP_StartScriptCmd_t *cmd = (const ASP_StartScriptCmd_t *)msg;
 
@@ -519,6 +526,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Invalid engine index %u",
              cmd->engineIndex);
+        ASP_AppData.errorCount++;
         return;
     }
     if ((ASP_AppData.enginesMask & 1 << cmd->engineIndex) == 0)
@@ -527,6 +535,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Engine #%u is not configured",
              cmd->engineIndex);
+        ASP_AppData.errorCount++;
         return;
     }
     if ((ASP_AppData.enabledEnginesMask & 1 << cmd->engineIndex) == 0)
@@ -535,6 +544,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Engine #%u is not enabled",
              cmd->engineIndex);
+        ASP_AppData.errorCount++;
         return;
     }
     AspEngine *engine = &ASP_AppData.engineData[cmd->engineIndex].engine;
@@ -546,6 +556,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Engine #%u is already running a script",
              cmd->engineIndex);
+        ASP_AppData.errorCount++;
         return;
     }
 
@@ -559,6 +570,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Error resetting engine #%u, 0x%04X",
              cmd->engineIndex, (unsigned)resetResult);
+        ASP_AppData.errorCount++;
         return;
     }
 
@@ -572,6 +584,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Error opening script %s, 0x%08X",
              cmd->scriptFileName, (unsigned)status);
+        ASP_AppData.errorCount++;
         return;
     }
 
@@ -620,7 +633,10 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
              cmd->scriptFileName, (unsigned)status);
     }
     if (!loadDone)
+    {
+        ASP_AppData.errorCount++;
         return;
+    }
 
     /* Finish loading the script. */
     AspAddCodeResult sealResult = AspSeal(engine);
@@ -630,6 +646,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Error finishing load of script code into engine #%u, 0x%04X",
              cmd->engineIndex, (unsigned)sealResult);
+        ASP_AppData.errorCount++;
         return;
     }
 
@@ -642,6 +659,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Error setting script arguments for engine #%u, 0x%04X",
              cmd->engineIndex, (unsigned)argumentsResult);
+        ASP_AppData.errorCount++;
         return;
     }
 
@@ -666,6 +684,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
         (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_INFORMATION,
          "Starting script in engine #%d: %s %s",
          cmd->engineIndex, cmd->scriptFileName, cmd->arguments);
+    ASP_AppData.commandCount++;
 }
 
 static void ProcessStopScriptsCommand(const CFE_MSG_Message_t *msg)
@@ -704,6 +723,7 @@ static void ProcessStopScriptsCommand(const CFE_MSG_Message_t *msg)
                  "No script was running in engine #%u", i);
         }
     }
+    ASP_AppData.commandCount++;
 }
 
 static void ProcessEnableEnginesCommand(const CFE_MSG_Message_t *msg)
@@ -716,6 +736,7 @@ static void ProcessEnableEnginesCommand(const CFE_MSG_Message_t *msg)
     /* Enable all specified and configured engines. */
     ASP_AppData.enabledEnginesMask |=
         (cmd->enginesMask & ASP_AppData.enginesMask);
+    ASP_AppData.commandCount++;
 }
 
 static void ProcessDisableEnginesCommand(const CFE_MSG_Message_t *msg)
@@ -727,6 +748,7 @@ static void ProcessDisableEnginesCommand(const CFE_MSG_Message_t *msg)
 
     /* Disable all specified engines. */
     ASP_AppData.enabledEnginesMask &= ~cmd->enginesMask;
+    ASP_AppData.commandCount++;
 }
 
 static bool VerifyCommandLength
