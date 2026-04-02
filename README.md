@@ -24,3 +24,34 @@ This application hosts Asp within the cFS platform.
       benefit of script writers.
 
     - For more information on Asp, see this [site](https://asplang.org).
+
+## Build configuration
+
+The following constants need to be defined in the global configuration cmake
+file before building the software.
+
+- `ASP_MAX_ENGINES`:
+    - Defaults to 1 if unspecified. Maximum value is 32.
+    - Engine configuration tables should have one entry for each engine.
+
+- `ASP_MAX_ENGINE_MEMORY`:
+    - This is the amount of memory reserved for all engines, in bytes.
+
+## Configuration tables
+
+Configuration tables define the following items.
+
+- Number of instructions to execute before requiring a "kick". Specify zero to
+  allow scripts to run without requiring a kick, but be aware that a script
+  could "run away" if it fails to wait for a message, sleep, or end on its own.
+
+- Engine configurations, one entry per engine. Each entry specifies:
+    - Number of bytes for the engine's code area.
+    - Number of data entries for the engine's data area. Each entry takes 16
+      bytes.
+
+Ensure the total number of bytes inferred by the engine configurations does not
+exceed `ASP_MAX_ENGINE_MEMORY`. Any engine may be disabled by specifying zero
+for either the number of code bytes or the number of data entries. A new table
+may be loaded when none of the current engines are idle (i.e., not running a
+script).

@@ -15,22 +15,9 @@
 
 #include <asp.h>
 
-#ifndef ASP_DEFAULT_ENGINE_COUNT
-#define ASP_DEFAULT_ENGINE_COUNT 1
-#endif
-#ifndef ASP_DEFAULT_CODE_BYTE_COUNT
-#define ASP_DEFAULT_CODE_BYTE_COUNT 4096
-#endif
-#ifndef ASP_DEFAULT_DATA_ENTRY_COUNT
-#define ASP_DEFAULT_DATA_ENTRY_COUNT 2048
-#endif
 #ifndef ASP_MAX_ENGINE_MEMORY
-#define ASP_MAX_ENGINE_MEMORY \
-    ((ASP_DEFAULT_ENGINE_COUNT) * \
-     ((ASP_DEFAULT_CODE_BYTE_COUNT) + 16 * (ASP_DEFAULT_DATA_ENTRY_COUNT)))
-#endif
-
-#if ASP_MAX_ENGINE_MEMORY <= 0
+#error ASP_MAX_ENGINE_MEMORY is undefined; define a value in the global config
+#elif ASP_MAX_ENGINE_MEMORY <= 0
 #error Invalid value for ASP_MAX_ENGINE_MEMORY; must be positive
 #endif
 

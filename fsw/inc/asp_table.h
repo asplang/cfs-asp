@@ -4,7 +4,7 @@
 #include <cfe.h>
 
 #ifndef ASP_MAX_ENGINES
-#define ASP_MAX_ENGINES 32
+#define ASP_MAX_ENGINES 1
 #endif
 
 #if ASP_MAX_ENGINES < 1 || ASP_MAX_ENGINES > 32

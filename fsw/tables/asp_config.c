@@ -18,6 +18,8 @@ ASP_ConfigTable_t AspConfigTable =
             2048,
         },
 
+        #if 0
+
         /* Engine #1. */
         {
             /* Code byte count. */
@@ -26,6 +28,10 @@ ASP_ConfigTable_t AspConfigTable =
             /* Data entry count. */
             2048,
         },
+
+        /* ... */
+
+        #endif
     }
 };
 
