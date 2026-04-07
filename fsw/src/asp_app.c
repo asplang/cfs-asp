@@ -512,10 +512,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
     CFE_Status_t status = CFE_SUCCESS;
 
     if (!VerifyCommandLength(msg, sizeof(ASP_StartScriptCmd_t)))
-    {
-        ASP_AppData.errorCount++;
         return;
-    }
 
     const ASP_StartScriptCmd_t *cmd = (const ASP_StartScriptCmd_t *)msg;
 
