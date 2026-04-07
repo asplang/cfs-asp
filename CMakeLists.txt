@@ -13,7 +13,7 @@ add_custom_command(
         "${PROJECT_SOURCE_DIR}/fsw/src/asp_script_api.asps"
     COMMAND
         ${CMAKE_COMMAND} -E env
-	"ASP_SPEC_INCLUDE=$ENV{ASP_SPEC_INCLUDE}:${PROJECT_SOURCE_DIR}/fsw/src"
+        "ASP_SPEC_INCLUDE=$ENV{ASP_SPEC_INCLUDE}:${PROJECT_SOURCE_DIR}/fsw/src"
         aspg "${PROJECT_SOURCE_DIR}/fsw/src/asp_script_api.asps"
     )
 

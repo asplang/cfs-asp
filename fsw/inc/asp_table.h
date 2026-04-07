@@ -13,11 +13,14 @@
 
 typedef struct
 {
-    /* Number of bytes for code area. */
-    uint32 codeByteCount;
-
     /* Number of data entries. Each entry is 16 bytes. */
     uint32 dataEntryCount;
+
+    /* Number of pages to read code into. */
+    uint8  pageCount;
+
+    /* Size of each code page. */
+    uint32 pageSize;
 
 } ASP_EngineConfig_t;
 
