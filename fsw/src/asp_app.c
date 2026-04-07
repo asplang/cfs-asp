@@ -261,6 +261,7 @@ static CFE_Status_t HandleConfigTableLoad(void)
     }
 
     ASP_AppData.maxInstructionsPerKick =
+    ASP_AppData.remainingInstructionCount =
         configTable->maxInstructionsPerKick;
 
     /* Process each script engine. */
