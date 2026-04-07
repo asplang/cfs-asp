@@ -55,7 +55,6 @@ typedef struct
     CFE_TIME_SysTime_t wakeupTime, timeoutTime;
     CFE_TIME_SysTime_t defaultPollPeriod, pollPeriod;
     CFE_SB_PipeId_t pipeId;
-    AspRunResult runResult;
 
 } ASP_EngineContext_t;
 
@@ -64,6 +63,7 @@ typedef struct
 {
     AspEngine engine;
     ASP_EngineContext_t context;
+    osal_id_t scriptFile;
 
 } ASP_EngineData_t;
 

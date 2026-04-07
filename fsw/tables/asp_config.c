@@ -11,22 +11,28 @@ ASP_ConfigTable_t AspConfigTable =
     {
         /* Engine #0. */
         {
-            /* Code byte count. */
-            4096,
-
             /* Data entry count. */
             2048,
+
+            /* Code Page Count. */
+            16,
+
+            /* Code Page Size. */
+            256,
         },
 
         #if 0
 
         /* Engine #1. */
         {
-            /* Code byte count. */
-            4096,
-
             /* Data entry count. */
             2048,
+
+            /* Code Page Count. */
+            16,
+
+            /* Code Page Size. */
+            256,
         },
 
         /* ... */

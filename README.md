@@ -6,7 +6,7 @@ Asp is a set of tools for running Python-like scripts in a variety of
 platforms. Asp is designed specifically for embedded and real-time systems.
 This application hosts Asp within the cFS platform.
 
-## Software Required
+## Software required
 
 - cFS Framework (cFE, OSAL, PSP)
 
@@ -46,12 +46,15 @@ Configuration tables define the following items.
   could "run away" if it fails to wait for a message, sleep, or end on its own.
 
 - Engine configurations, one entry per engine. Each entry specifies:
-    - Number of bytes for the engine's code area.
     - Number of data entries for the engine's data area. Each entry takes 16
       bytes.
+    - Number of code pages.
+    - Size of each code page, in bytes.
 
-Ensure the total number of bytes inferred by the engine configurations does not
-exceed `ASP_MAX_ENGINE_MEMORY`. Any engine may be disabled by specifying zero
-for either the number of code bytes or the number of data entries. A new table
-may be loaded when all of the current engines are idle (i.e., not running a
+The size of each engine's code area is determined by multiplying the number of
+code pages by the size of each code page. Ensure the total number of bytes
+inferred by the engine configurations does not exceed `ASP_MAX_ENGINE_MEMORY`.
+Any engine may be disabled by specifying zero for the number of code pages, the
+number of bytes per code page, or the number of data entries. A new table may
+be loaded when all of the current engines are idle (i.e., not running a
 script).
