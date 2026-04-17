@@ -15,10 +15,18 @@
 #define ASP_ENABLE_ENGINES_CC 30
 #define ASP_DISABLE_ENGINES_CC 31
 
+#ifndef ASP_MAX_PATH_LEN
 #define ASP_MAX_PATH_LEN 128
+#endif
+#ifndef ASP_MAX_ARGS_LEN
 #define ASP_MAX_ARGS_LEN 128
+#endif
+#ifndef ASP_MAX_CMD_PAYLOAD_LEN
 #define ASP_MAX_CMD_PAYLOAD_LEN 1024
+#endif
+#ifndef ASP_MAX_TLM_PAYLOAD_LEN
 #define ASP_MAX_TLM_PAYLOAD_LEN 2048
+#endif
 
 /* Type definition for generic "no arguments" command. */
 #pragma pack(push, 1)

@@ -28,8 +28,9 @@ This application hosts Asp within the cFS platform.
 
 ## Build configuration
 
-The following constants need to be defined in the global configuration CMake
-file before building the software.
+The following constants may be defined in the global configuration CMake file
+before building the software. Some of them use a default value if not set.
+Others must be set explicitly.
 
 - `ASP_MAX_ENGINES`:
     - Defaults to 1 if unspecified. Maximum value is 32.
@@ -37,6 +38,22 @@ file before building the software.
 
 - `ASP_MAX_ENGINE_MEMORY`:
     - This is the amount of memory reserved for all engines, in bytes.
+
+- `ASP_MAX_PATH_LEN`:
+    - The maximum length of the script path name specified in the
+      `START_SCRIPT` command. Defaults to 128 bytes.
+
+- `ASP_MAX_ARGS_LEN`:
+    - The maximum length of the arguments string that is passed to a script
+      via the `START_SCRIPT` command. Defaults to 128 bytes.
+
+- `ASP_MAX_CMD_PAYLOAD_LEN`:
+    - The maximum number of bytes in the payload of a command message sent via
+      the script-callable `send_command` function. Defaults to 1024.
+
+- `ASP_MAX_TLM_PAYLOAD_LEN`:
+    - The maximum number of bytes in the payload of a telemetry message sent
+      via the script-callable `send_telemetry` function. Defaults to 2048.
 
 The application's message IDs are defined in config/default\_asp\_msgids.h and
 may be overridden in the global configuration CMake file if desired.
