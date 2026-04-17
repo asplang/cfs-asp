@@ -9,6 +9,7 @@
 #define ASP_RESET_COUNTERS_CC 1
 #define ASP_RESET_ALL_ENGINES_CC 2
 #define ASP_KICK_CC 10
+#define ASP_STEP_LIMIT_CC 12
 #define ASP_START_SCRIPT_CC 20
 #define ASP_STOP_SCRIPTS_CC 21
 #define ASP_ENABLE_ENGINES_CC 30
@@ -34,7 +35,32 @@ typedef ASP_NoArgsCmd_t ASP_ResetCountersCmd_t;
 
 typedef ASP_NoArgsCmd_t ASP_ResetAllEnginesCmd_t;
 
-typedef ASP_NoArgsCmd_t ASP_KickCmd_t;
+/* ASP_KickCmd_t. */
+#pragma pack(push, 1)
+typedef struct
+{
+    CFE_MSG_CommandHeader_t cmdHeader;
+
+    /* Mask of engines to kick. LSb is for engine #0, etc. */
+    uint32 enginesMask;
+} ASP_KickCmd_t;
+#pragma pack(pop)
+
+/* ASP_StepLimitCmd_t. */
+#pragma pack(push, 1)
+typedef struct
+{
+    CFE_MSG_CommandHeader_t cmdHeader;
+
+    /* Mask of engines to apply this seting to. LSb is for engine #0, etc. */
+    uint32 enginesMask;
+
+    /* Custom step limiting. */
+    uint8 useCustomStepLimit; /* 0 = use default; 1 = use customStepLimit */
+    uint32 customStepLimit;
+
+} ASP_StepLimitCmd_t;
+#pragma pack(pop)
 
 /* ASP_StartScriptCmd_t. */
 #pragma pack(push, 1)
@@ -101,7 +127,10 @@ typedef struct
     uint8 isRunning; /* 0 = no script or not configured; 1 = script running */
     uint8 isWaiting; /* 0 = not waiting; 1 = waiting */
     uint8 isWaitingForMessage; /* 0 = not waiting; 1 = waiting */
-    uint8 spare1;
+    uint8 isStalled; /* 0 = not stalled; 1 = stalled due to step limiting */
+
+    /* Script execution progress. */
+    uint32 stepCount;
 
     /* Script result. Normally AspRunResult_OK (0) unless an error has
        occurred. */
@@ -128,12 +157,12 @@ typedef struct
     /* Command counters. */
     uint16 commandCount;
     uint16 commandErrorCount;
+    uint16 kickCount;
 
     /* Mask of configured and enabled script engines. LSb is for engine #0,
        etc. */
-    uint32 enginesMask;
+    uint32 configuredEnginesMask;
     uint32 enabledEnginesMask;
-    uint8 enabledEnginesCount;
 
     /* Script engine statuses. */
     ASP_EngineStatusTlm_t engineStatuses[ASP_MAX_ENGINES];

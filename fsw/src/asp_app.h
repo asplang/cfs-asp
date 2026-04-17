@@ -64,16 +64,13 @@ typedef struct
     AspEngine engine;
     ASP_EngineContext_t context;
     osal_id_t scriptFile;
+    uint32 stepLimit, remainingStepCount;
 
 } ASP_EngineData_t;
 
 /* Global data. */
 typedef struct
 {
-    /* Command interface counters. */
-    uint8 commandCount;
-    uint8 errorCount;
-
     /* Housekeeping telemetry message. */
     ASP_HkTlm_t hkTlm;
 
@@ -84,12 +81,9 @@ typedef struct
     CFE_TBL_Handle_t configTableHandle;
 
     /* Engines data. */
-    uint8 enabledEnginesCount;
-    uint32 enginesMask, enabledEnginesMask;
     uint8 engineMemory[ASP_MAX_ENGINE_MEMORY];
     ASP_EngineData_t engineData[ASP_MAX_ENGINES];
-    uint8 currentEngineIndex;
-    int32 maxInstructionsPerKick, remainingInstructionCount;
+    uint32 defaultStepLimit;
 
 } ASP_AppData_t;
 

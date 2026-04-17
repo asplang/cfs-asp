@@ -4,7 +4,7 @@
 /* Asp configuration table image content. */
 ASP_ConfigTable_t AspConfigTable =
 {
-    /* Instructions per wakeup. Use 0 or negative value for infinite. */
+    /* Default step limit. Use 0 for no limiting. */
     0,
 
     /* Engine configurations. */
@@ -19,6 +19,9 @@ ASP_ConfigTable_t AspConfigTable =
 
             /* Code Page Size. */
             256,
+
+            /* Enable. */
+            1,
         },
 
         #if 0
@@ -33,6 +36,9 @@ ASP_ConfigTable_t AspConfigTable =
 
             /* Code Page Size. */
             256,
+
+            /* Enable. */
+            1,
         },
 
         /* ... */

@@ -17,18 +17,20 @@ typedef struct
     uint32 dataEntryCount;
 
     /* Number of pages to read code into. */
-    uint8  pageCount;
+    uint8 pageCount;
 
     /* Size of each code page. */
     uint32 pageSize;
+
+    /* Initially enabled. */
+    uint8 enabled; /* 0 = initially disabled; 1 = initially enabled */
 
 } ASP_EngineConfig_t;
 
 typedef struct
 {
-    /* Maximum number of instructions that can execute before a kick is needed.
-       Zero or negative values disable execution limiting. */
-    int32 maxInstructionsPerKick;
+    /* Default step limit. Zero disables step limiting. */
+    uint32 defaultStepLimit;
 
     /* Script engine configurations. */
     ASP_EngineConfig_t engineConfigs[ASP_MAX_ENGINES];

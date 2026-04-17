@@ -16,6 +16,7 @@ static void ProcessNoopCommand(const CFE_MSG_Message_t *);
 static void ProcessResetCountersCommand(const CFE_MSG_Message_t *);
 static void ProcessResetAllEnginesCommand(const CFE_MSG_Message_t *);
 static void ProcessKickCommand(const CFE_MSG_Message_t *);
+static void ProcessStepLimitCommand(const CFE_MSG_Message_t *);
 static void ProcessStartScriptCommand(const CFE_MSG_Message_t *);
 static void ProcessStopScriptsCommand(const CFE_MSG_Message_t *);
 static void ProcessEnableEnginesCommand(const CFE_MSG_Message_t *);
@@ -81,12 +82,6 @@ static CFE_Status_t AppInit(void)
 {
     CFE_Status_t status = CFE_SUCCESS;
 
-    /* Initialize app command execution counters. */
-    ASP_AppData.commandCount = 0;
-    ASP_AppData.errorCount = 0;
-    ASP_AppData.enginesMask = 0;
-    ASP_AppData.enabledEnginesMask = 0;
-
     /* Register for events. */
     status = CFE_EVS_Register(0, 0, CFE_EVS_NO_FILTER);
     if (status != CFE_SUCCESS)
@@ -145,10 +140,8 @@ static CFE_Status_t AppInit(void)
     /* Register configuration table. */
     status = CFE_TBL_Register
         (&ASP_AppData.configTableHandle,
-         "ConfigTable",
-         sizeof(ASP_ConfigTable_t),
-         CFE_TBL_OPT_DEFAULT,
-         ValidateConfigTable);
+         "ConfigTable", sizeof(ASP_ConfigTable_t),
+         CFE_TBL_OPT_DEFAULT, ValidateConfigTable);
     if (status != CFE_SUCCESS)
     {
         CFE_EVS_SendEvent
@@ -198,7 +191,7 @@ static CFE_Status_t ValidateConfigTable(void *table)
     unsigned runningCount = 0;
     for (unsigned i = 0; i < ASP_MAX_ENGINES; i++)
     {
-        if ((ASP_AppData.enginesMask & 1 << i) != 0 &&
+        if ((ASP_AppData.hkTlm.configuredEnginesMask & 1U << i) != 0 &&
             AspIsRunnable(&ASP_AppData.engineData[i].engine))
         {
             runningCount++;
@@ -264,22 +257,21 @@ static CFE_Status_t HandleConfigTableLoad(void)
         return status;
     }
 
-    ASP_AppData.maxInstructionsPerKick =
-    ASP_AppData.remainingInstructionCount =
-        configTable->maxInstructionsPerKick;
+    ASP_AppData.defaultStepLimit = configTable->defaultStepLimit;
 
     /* Process each script engine. */
-    ASP_AppData.enginesMask = 0;
-    ASP_AppData.enabledEnginesMask = 0;
-    ASP_AppData.enabledEnginesCount = 0;
-    ASP_AppData.currentEngineIndex = 0;
+    ASP_AppData.hkTlm.configuredEnginesMask = 0;
+    ASP_AppData.hkTlm.enabledEnginesMask = 0;
+    memset
+        (ASP_AppData.hkTlm.engineStatuses, 0,
+         sizeof ASP_AppData.hkTlm.engineStatuses);
     size_t dataEntrySize = AspDataEntrySize();
     size_t engineMemoryOffset = 0;
     AspRunResult aspRunResult = AspRunResult_OK;
     for (unsigned i = 0; i < ASP_MAX_ENGINES; i++)
     {
-        ASP_EngineConfig_t *engineConfig =
-            configTable->engineConfigs + i;
+        ASP_EngineConfig_t *engineConfig = configTable->engineConfigs + i;
+        ASP_EngineData_t *engineData = ASP_AppData.engineData + i;
 
         /* Determine sizes of code and data areas. */
         uint8_t pageCount = (uint8_t)engineConfig->pageCount;
@@ -292,39 +284,39 @@ static CFE_Status_t HandleConfigTableLoad(void)
         if (codeByteCount == 0 || dataByteCount == 0)
         {
             /* Unused engine. */
-            memset
-                (ASP_AppData.engineData + i, 0,
-                 sizeof *ASP_AppData.engineData);
+            memset(engineData, 0, sizeof *engineData);
             continue;
         }
 
         /* Initialize the engine. */
         aspRunResult = AspInitialize
-            (&ASP_AppData.engineData[i].engine,
+            (&engineData->engine,
              codeOffset, codeByteCount, dataOffset, dataByteCount,
-             &AspAppSpec_asp_script_api, &ASP_AppData.engineData[i].context);
+             &AspAppSpec_asp_script_api, &engineData->context);
         if (aspRunResult != AspRunResult_OK)
             break;
 
         /* Set up engine code paging. */
         aspRunResult = AspSetCodePaging
-            (&ASP_AppData.engineData[i].engine,
-             pageCount, pageSize, CFSAspCodePageReader);
+            (&engineData->engine, pageCount, pageSize, CFSAspCodePageReader);
         if (aspRunResult != AspRunResult_OK)
             break;
 
         /* Initialize the engine's context. */
-        memset
-            (&ASP_AppData.engineData[i].context, 0,
-             sizeof ASP_AppData.engineData[i].context);
+        memset(&engineData->context, 0, sizeof engineData->context);
 
         /* Initialize script file descriptor to be undefined. */
-        ASP_AppData.engineData[i].scriptFile = OS_OBJECT_ID_UNDEFINED;
+        engineData->scriptFile = OS_OBJECT_ID_UNDEFINED;
 
-        /* Keep track of initialized engines. */
-        ASP_AppData.enginesMask |= 1 << i;
+        /* Configure step limiting. */
+        engineData->remainingStepCount = engineData->stepLimit =
+            ASP_AppData.defaultStepLimit;
+
+        /* Keep track of initialized and enabled engines. */
+        ASP_AppData.hkTlm.configuredEnginesMask |= 1U << i;
+        if (engineConfig->enabled)
+            ASP_AppData.hkTlm.enabledEnginesMask |= 1U << i;
         engineMemoryOffset += codeByteCount + dataByteCount;
-        ASP_AppData.enabledEnginesCount++;
     }
 
     /* Release access to the configuration table. */
@@ -347,9 +339,6 @@ static CFE_Status_t HandleConfigTableLoad(void)
              (unsigned long)aspRunResult);
         return CFE_STATUS_VALIDATION_FAILURE;
     }
-
-    /* Enable all configured engines. */
-    ASP_AppData.enabledEnginesMask = ASP_AppData.enginesMask;
 
     return CFE_SUCCESS;
 }
@@ -429,6 +418,10 @@ static void ProcessCommand(const CFE_MSG_Message_t *msg)
             ProcessKickCommand(msg);
             break;
 
+        case ASP_STEP_LIMIT_CC:
+            ProcessStepLimitCommand(msg);
+            break;
+
         case ASP_START_SCRIPT_CC:
             ProcessStartScriptCommand(msg);
             break;
@@ -465,7 +458,7 @@ static void ProcessNoopCommand(const CFE_MSG_Message_t *msg)
          ASP_MAJOR_VERSION, ASP_MINOR_VERSION,
          ASP_REVISION, ASP_MISSION_REV);
 
-    ASP_AppData.commandCount++;
+    ASP_AppData.hkTlm.commandCount++;
 }
 
 static void ProcessResetCountersCommand(const CFE_MSG_Message_t *msg)
@@ -473,8 +466,9 @@ static void ProcessResetCountersCommand(const CFE_MSG_Message_t *msg)
     if (!VerifyCommandLength(msg, sizeof(ASP_ResetCountersCmd_t)))
         return;
 
-    ASP_AppData.commandCount = 0;
-    ASP_AppData.errorCount = 0;
+    ASP_AppData.hkTlm.commandCount = 0;
+    ASP_AppData.hkTlm.commandErrorCount = 0;
+    ASP_AppData.hkTlm.kickCount = 0;
 
     CFE_EVS_SendEvent
         (ASP_COMMAND_RESET_COUNTERS_EID, CFE_EVS_EventType_INFORMATION,
@@ -490,7 +484,7 @@ static void ProcessResetAllEnginesCommand(const CFE_MSG_Message_t *msg)
     for (unsigned i = 0; i < ASP_MAX_ENGINES; i++)
     {
         /* Skip inactive engines. */
-        if ((ASP_AppData.enginesMask & 1U << i) == 0)
+        if ((ASP_AppData.hkTlm.configuredEnginesMask & 1U << i) == 0)
             continue;
         ASP_EngineData_t *engineData = ASP_AppData.engineData + i;
 
@@ -504,7 +498,7 @@ static void ProcessResetAllEnginesCommand(const CFE_MSG_Message_t *msg)
         (ASP_COMMAND_RESET_ALL_ENGINES_EID, CFE_EVS_EventType_INFORMATION,
          "ASP: All engines reset");
 
-    ASP_AppData.commandCount++;
+    ASP_AppData.hkTlm.commandCount++;
 }
 
 static void ProcessKickCommand(const CFE_MSG_Message_t *msg)
@@ -512,14 +506,56 @@ static void ProcessKickCommand(const CFE_MSG_Message_t *msg)
     if (!VerifyCommandLength(msg, sizeof(ASP_KickCmd_t)))
         return;
 
-    /* Allow the maximum number of instructions to execute until the next kick
-       command is received. Note that if instruction execution limiting is not
-       enabled, this command has no effect. */
-    if (ASP_AppData.maxInstructionsPerKick > 0)
-        ASP_AppData.remainingInstructionCount =
-            ASP_AppData.maxInstructionsPerKick;
+    const ASP_KickCmd_t *cmd = (const ASP_KickCmd_t *)msg;
 
-    ASP_AppData.commandCount++;
+    for (unsigned i = 0; i < ASP_MAX_ENGINES; i++)
+    {
+        /* Skip inactive and unselected engines. */
+        if ((ASP_AppData.hkTlm.configuredEnginesMask & 1U << i) == 0 ||
+            (cmd->enginesMask & 1U << i) == 0)
+            continue;
+
+        ASP_EngineData_t *engineData = ASP_AppData.engineData + i;
+
+        /* Allow the maximum number of steps to execute until the next kick
+           command is received that applies to this engine. Note that if step
+           limiting is not enabled for this engine, the command has no effect
+           on the engine. */
+        engineData->remainingStepCount = engineData->stepLimit;
+    }
+
+    ASP_AppData.hkTlm.kickCount++;
+}
+
+static void ProcessStepLimitCommand(const CFE_MSG_Message_t *msg)
+{
+    if (!VerifyCommandLength(msg, sizeof(ASP_StepLimitCmd_t)))
+        return;
+
+    const ASP_StepLimitCmd_t *cmd = (const ASP_StepLimitCmd_t *)msg;
+
+    for (unsigned i = 0; i < ASP_MAX_ENGINES; i++)
+    {
+        /* Skip inactive and unselected engines. */
+        if ((ASP_AppData.hkTlm.configuredEnginesMask & 1U << i) == 0 ||
+            (cmd->enginesMask & 1U << i) == 0)
+            continue;
+
+        ASP_EngineData_t *engineData = ASP_AppData.engineData + i;
+
+        /* Update the engine's step limit as specified. */
+        bool wasNotLimited = engineData->stepLimit == 0;
+        engineData->stepLimit =
+            cmd->useCustomStepLimit ?
+            cmd->customStepLimit : ASP_AppData.defaultStepLimit;
+
+        /* Adjust the engine's remaining step count if necessary. */
+        if (wasNotLimited ||
+            engineData->remainingStepCount > engineData->stepLimit)
+            engineData->remainingStepCount = engineData->stepLimit;
+    }
+
+    ASP_AppData.hkTlm.commandCount++;
 }
 
 static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
@@ -538,28 +574,29 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Invalid engine index %u",
              cmd->engineIndex);
-        ASP_AppData.errorCount++;
+        ASP_AppData.hkTlm.commandErrorCount++;
         return;
     }
-    if ((ASP_AppData.enginesMask & 1 << cmd->engineIndex) == 0)
+    if ((ASP_AppData.hkTlm.configuredEnginesMask & 1U << cmd->engineIndex) == 0)
     {
         CFE_EVS_SendEvent
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Engine #%u is not configured",
              cmd->engineIndex);
-        ASP_AppData.errorCount++;
+        ASP_AppData.hkTlm.commandErrorCount++;
         return;
     }
-    if ((ASP_AppData.enabledEnginesMask & 1 << cmd->engineIndex) == 0)
+    if ((ASP_AppData.hkTlm.enabledEnginesMask & 1 << cmd->engineIndex) == 0)
     {
         CFE_EVS_SendEvent
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Engine #%u is not enabled",
              cmd->engineIndex);
-        ASP_AppData.errorCount++;
+        ASP_AppData.hkTlm.commandErrorCount++;
         return;
     }
-    AspEngine *engine = &ASP_AppData.engineData[cmd->engineIndex].engine;
+    ASP_EngineData_t *engineData = ASP_AppData.engineData + cmd->engineIndex;
+    AspEngine *engine = &engineData->engine;
 
     /* Ensure the selected engine is not already running a script. */
     if (AspIsRunnable(engine))
@@ -568,7 +605,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Engine #%u is already running a script",
              cmd->engineIndex);
-        ASP_AppData.errorCount++;
+        ASP_AppData.hkTlm.commandErrorCount++;
         return;
     }
 
@@ -582,37 +619,35 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Error resetting engine #%u, 0x%04X",
              cmd->engineIndex, (unsigned)resetResult);
-        ASP_AppData.errorCount++;
+        ASP_AppData.hkTlm.commandErrorCount++;
         return;
     }
 
     /* Open the script file. */
     status = OS_OpenCreate
-        (&ASP_AppData.engineData[cmd->engineIndex].scriptFile,
-         cmd->scriptFileName, 0, OS_READ_ONLY);
+        (&engineData->scriptFile, cmd->scriptFileName, 0, OS_READ_ONLY);
     if (status != CFE_SUCCESS)
     {
         CFE_EVS_SendEvent
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Error opening script %s, 0x%08X",
              cmd->scriptFileName, (unsigned)status);
-        ASP_AppData.errorCount++;
+        ASP_AppData.hkTlm.commandErrorCount++;
         return;
     }
 
     /* Page the script file. */
     AspAddCodeResult pageCodeResult = AspPageCode
-        (engine, &ASP_AppData.engineData[cmd->engineIndex].scriptFile);
+        (engine, &engineData->scriptFile);
     if (pageCodeResult != AspAddCodeResult_OK)
     {
         CFE_EVS_SendEvent
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Error paging script into engine #%u, 0x%04X",
              cmd->engineIndex, (unsigned)pageCodeResult);
-        (void)OS_close(ASP_AppData.engineData[cmd->engineIndex].scriptFile);
-        ASP_AppData.engineData[cmd->engineIndex].scriptFile =
-            OS_OBJECT_ID_UNDEFINED;
-        ASP_AppData.errorCount++;
+        (void)OS_close(engineData->scriptFile);
+        engineData->scriptFile = OS_OBJECT_ID_UNDEFINED;
+        ASP_AppData.hkTlm.commandErrorCount++;
         return;
     }
 
@@ -625,16 +660,14 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
             (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_ERROR,
              "Error setting script arguments for engine #%u, 0x%04X",
              cmd->engineIndex, (unsigned)argumentsResult);
-        (void)OS_close(ASP_AppData.engineData[cmd->engineIndex].scriptFile);
-        ASP_AppData.engineData[cmd->engineIndex].scriptFile =
-            OS_OBJECT_ID_UNDEFINED;
-        ASP_AppData.errorCount++;
+        (void)OS_close(engineData->scriptFile);
+        engineData->scriptFile = OS_OBJECT_ID_UNDEFINED;
+        ASP_AppData.hkTlm.commandErrorCount++;
         return;
     }
 
     /* Prepare the engine's context. */
-    ASP_EngineContext_t *context =
-        &ASP_AppData.engineData[cmd->engineIndex].context;
+    ASP_EngineContext_t *context = &engineData->context;
     memset(context, 0, sizeof *context );
     context->engineIndex = cmd->engineIndex;
     context->isWaiting = cmd->startLater != 0;
@@ -648,6 +681,9 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
         (ASP_DEFAULT_ENGINE_POLL_PERIOD_MS % 1000 * 1000),
     context->pipeId = CFE_SB_INVALID_PIPE;
 
+    /* Reset the remaining step count to the limit. */
+    engineData->remainingStepCount = engineData->stepLimit;
+
     CFE_EVS_SendEvent
         (ASP_COMMAND_START_SCRIPT_EID, CFE_EVS_EventType_INFORMATION,
          "Starting script in engine #%d: %s %s",
@@ -656,15 +692,14 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
     /* Update engine health telemetry items, and then send a housekeeping
        telemetry message to ensure the script startup gets captured. */
     ASP_EngineStatusTlm_t *engineStatusTlm =
-            ASP_AppData.hkTlm.engineStatuses + cmd->engineIndex;
+        ASP_AppData.hkTlm.engineStatuses + cmd->engineIndex;
     memset(engineStatusTlm, 0, sizeof *engineStatusTlm);
-    engineStatusTlm->isRunning = AspIsRunnable
-        (&ASP_AppData.engineData[cmd->engineIndex].engine);
+    engineStatusTlm->isRunning = AspIsRunnable(&engineData->engine);
     engineStatusTlm->lowFreeDataMemoryCount = AspLowFreeCount
-        (&ASP_AppData.engineData[cmd->engineIndex].engine);
+        (&engineData->engine);
     ReportHousekeepingTlm(NULL);
 
-    ASP_AppData.commandCount++;
+    ASP_AppData.hkTlm.commandCount++;
 }
 
 static void ProcessStopScriptsCommand(const CFE_MSG_Message_t *msg)
@@ -677,7 +712,7 @@ static void ProcessStopScriptsCommand(const CFE_MSG_Message_t *msg)
     for (unsigned i = 0; i < ASP_MAX_ENGINES; i++)
     {
         /* Skip inactive and unselected engines. */
-        if ((ASP_AppData.enginesMask & 1U << i) == 0 ||
+        if ((ASP_AppData.hkTlm.configuredEnginesMask & 1U << i) == 0 ||
             (cmd->enginesMask & 1U << i) == 0)
             continue;
         ASP_EngineData_t *engineData = ASP_AppData.engineData + i;
@@ -688,6 +723,13 @@ static void ProcessStopScriptsCommand(const CFE_MSG_Message_t *msg)
         /* Reset the engine and its context. */
         AspReset(&engineData->engine);
         CloseEngineContext(&engineData->context);
+
+        /* Update engine health telemetry, and then send a housekeeping
+           telemetry message to ensure the script ending gets captured. */
+        ASP_EngineStatusTlm_t *engineStatusTlm =
+            ASP_AppData.hkTlm.engineStatuses + i;
+        engineStatusTlm->isRunning = false;
+        ReportHousekeepingTlm(NULL);
 
         /* Report the stop as appropriate. */
         if (wasRunning)
@@ -704,7 +746,7 @@ static void ProcessStopScriptsCommand(const CFE_MSG_Message_t *msg)
         }
     }
 
-    ASP_AppData.commandCount++;
+    ASP_AppData.hkTlm.commandCount++;
 }
 
 static void ProcessEnableEnginesCommand(const CFE_MSG_Message_t *msg)
@@ -715,10 +757,10 @@ static void ProcessEnableEnginesCommand(const CFE_MSG_Message_t *msg)
     const ASP_EnableEnginesCmd_t *cmd = (const ASP_EnableEnginesCmd_t *)msg;
 
     /* Enable all specified and configured engines. */
-    ASP_AppData.enabledEnginesMask |=
-        (cmd->enginesMask & ASP_AppData.enginesMask);
+    ASP_AppData.hkTlm.enabledEnginesMask |=
+        cmd->enginesMask & ASP_AppData.hkTlm.configuredEnginesMask;
 
-    ASP_AppData.commandCount++;
+    ASP_AppData.hkTlm.commandCount++;
 }
 
 static void ProcessDisableEnginesCommand(const CFE_MSG_Message_t *msg)
@@ -729,9 +771,9 @@ static void ProcessDisableEnginesCommand(const CFE_MSG_Message_t *msg)
     const ASP_DisableEnginesCmd_t *cmd = (const ASP_DisableEnginesCmd_t *)msg;
 
     /* Disable all specified engines. */
-    ASP_AppData.enabledEnginesMask &= ~cmd->enginesMask;
+    ASP_AppData.hkTlm.enabledEnginesMask &= ~cmd->enginesMask;
 
-    ASP_AppData.commandCount++;
+    ASP_AppData.hkTlm.commandCount++;
 }
 
 static bool VerifyCommandLength
@@ -771,7 +813,7 @@ static bool VerifyCommandLength
              (unsigned long)actualLength,
              (unsigned long)expectedLength);
         result = false;
-        ASP_AppData.errorCount++;
+        ASP_AppData.hkTlm.commandErrorCount++;
     }
 
     return result;
@@ -779,15 +821,6 @@ static bool VerifyCommandLength
 
 static void ReportHousekeepingTlm(const CFE_MSG_Message_t *msg)
 {
-    /* Update the command counters. */
-    ASP_AppData.hkTlm.commandErrorCount = ASP_AppData.errorCount;
-    ASP_AppData.hkTlm.commandCount = ASP_AppData.commandCount;
-
-    /* Update engine statuses. */
-    ASP_AppData.hkTlm.enginesMask = ASP_AppData.enginesMask;
-    ASP_AppData.hkTlm.enabledEnginesMask = ASP_AppData.enabledEnginesMask;
-    ASP_AppData.hkTlm.enabledEnginesCount = ASP_AppData.enabledEnginesCount;
-
     /* Send the housekeeping telemetry message. */
     CFE_SB_TimeStampMsg(&ASP_AppData.hkTlm.tlmHeader.Msg);
     CFE_SB_TransmitMsg(&ASP_AppData.hkTlm.tlmHeader.Msg, true);
@@ -798,24 +831,21 @@ static int32 StepEngines(void)
     /* Try running one instruction for each active engine. In the process,
        maintain the least amount of time before any script could run again. */
     int32 leastWaitTimeMs = -1; /* forever */
-    uint8_t *currentEngineIndex = &ASP_AppData.currentEngineIndex;
-    for (unsigned i = 0;
-         i < ASP_MAX_ENGINES &&
-         (ASP_AppData.maxInstructionsPerKick <= 0 ||
-          ASP_AppData.remainingInstructionCount > 0);
-         i++,
-         *currentEngineIndex = (*currentEngineIndex + 1U) % ASP_MAX_ENGINES)
+    for (unsigned i = 0; i < ASP_MAX_ENGINES; i++)
     {
         /* Skip inactive engines. */
-        if ((ASP_AppData.enginesMask & 1U << *currentEngineIndex) == 0)
+        if ((ASP_AppData.hkTlm.configuredEnginesMask & 1U << i) == 0)
             continue;
-        ASP_EngineData_t *engineData =
-            ASP_AppData.engineData + *currentEngineIndex;
+        ASP_EngineData_t *engineData = ASP_AppData.engineData + i;
         ASP_EngineStatusTlm_t *engineStatusTlm =
             ASP_AppData.hkTlm.engineStatuses + i;
 
         /* Check whether the engine can currently run a script. */
         if (!AspIsRunnable(&engineData->engine))
+            continue;
+
+        /* Skip engines that have exceeded their step limit, if applicabe. */
+        if (engineData->stepLimit > 0 && engineData->remainingStepCount == 0)
             continue;
 
         /* For scripts that are waiting, check whether the wait is over. */
@@ -843,18 +873,20 @@ static int32 StepEngines(void)
         /* Advance the script. Note that stepping the script may cause the
            script to start waiting (again), but that will be handled in a
            subsequent call. */
-        if (ASP_AppData.maxInstructionsPerKick > 0)
-            ASP_AppData.remainingInstructionCount--;
         AspRunResult runResult = AspStep(&engineData->engine);
+        if (engineData->remainingStepCount > 0)
+            engineData->remainingStepCount--;
 
         /* Update engine health telemetry items. */
-        memset(engineStatusTlm, 0, sizeof *engineStatusTlm);
         engineStatusTlm->isRunning = AspIsRunnable(&engineData->engine);
         engineStatusTlm->isWaiting = engineData->context.isWaiting;
         if (engineData->context.isWaiting)
             engineStatusTlm->wakeupTime = engineData->context.wakeupTime;
         engineStatusTlm->isWaitingForMessage =
             engineData->context.pipeId != CFE_SB_INVALID_PIPE;
+        engineStatusTlm->isStalled =
+            engineData->stepLimit > 0 && engineData->remainingStepCount == 0;
+        engineStatusTlm->stepCount++;
         engineStatusTlm->runResult = (uint16)runResult;
         engineStatusTlm->programCounter = (uint32)AspProgramCounter
             (&engineData->engine);
@@ -873,7 +905,7 @@ static int32 StepEngines(void)
                     (ASP_COMMAND_START_SCRIPT_EID,
                      CFE_EVS_EventType_INFORMATION,
                      "Script in engine #%u ended successfully",
-                     *currentEngineIndex);
+                     i);
                 CloseEngineContext(&engineData->context);
                 (void)OS_close(engineData->scriptFile);
                 engineData->scriptFile = OS_OBJECT_ID_UNDEFINED;
@@ -883,9 +915,9 @@ static int32 StepEngines(void)
                 CFE_EVS_SendEvent
                     (ASP_COMMAND_START_SCRIPT_EID,
                      CFE_EVS_EventType_ERROR,
-                     "Script in engine #%u ended with error 0x%04X, pc=0x%07lX",
-                     *currentEngineIndex,
-                     (unsigned)runResult,
+                     "Script in engine #%u ended with error 0x%04X"
+                     ", pc=0x%07lX",
+                     i, (unsigned)runResult,
                      (unsigned long)AspProgramCounter(&engineData->engine));
                 CloseEngineContext(&engineData->context);
                 (void)OS_close(engineData->scriptFile);
