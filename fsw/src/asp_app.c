@@ -29,7 +29,7 @@ static void CloseEngineContext(ASP_EngineContext_t *);
 static AspRunResult CFSAspCodePageReader
     (void *id, uint32_t offset, size_t *size, void *codePage);
 
-ASP_AppData_t ASP_AppData;
+static ASP_AppData_t ASP_AppData;
 
 void ASP_AppMain(void)
 {
@@ -597,6 +597,8 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
     }
     ASP_EngineData_t *engineData = ASP_AppData.engineData + cmd->engineIndex;
     AspEngine *engine = &engineData->engine;
+    ASP_EngineStatusTlm_t *engineStatusTlm =
+        ASP_AppData.hkTlm.engineStatuses + cmd->engineIndex;
 
     /* Ensure the selected engine is not already running a script. */
     if (AspIsRunnable(engine))
@@ -670,6 +672,7 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
     ASP_EngineContext_t *context = &engineData->context;
     memset(context, 0, sizeof *context );
     context->engineIndex = cmd->engineIndex;
+    context->engineStatusTlm = engineStatusTlm;
     context->isWaiting = cmd->startLater != 0;
     context->abortOnTimeout = true;
     context->noTimeout = true;
@@ -691,8 +694,6 @@ static void ProcessStartScriptCommand(const CFE_MSG_Message_t *msg)
 
     /* Update engine health telemetry items, and then send a housekeeping
        telemetry message to ensure the script startup gets captured. */
-    ASP_EngineStatusTlm_t *engineStatusTlm =
-        ASP_AppData.hkTlm.engineStatuses + cmd->engineIndex;
     memset(engineStatusTlm, 0, sizeof *engineStatusTlm);
     engineStatusTlm->isRunning = AspIsRunnable(&engineData->engine);
     engineStatusTlm->lowFreeDataMemoryCount = AspLowFreeCount

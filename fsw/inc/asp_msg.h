@@ -21,6 +21,9 @@
 #ifndef ASP_MAX_ARGS_LEN
 #define ASP_MAX_ARGS_LEN 128
 #endif
+#ifndef ASP_MAX_PROGRESS_MSG_LEN
+#define ASP_MAX_PROGRESS_MSG_LEN 128
+#endif
 #ifndef ASP_MAX_CMD_PAYLOAD_LEN
 #define ASP_MAX_CMD_PAYLOAD_LEN 1024
 #endif
@@ -176,6 +179,25 @@ typedef struct
     ASP_EngineStatusTlm_t engineStatuses[ASP_MAX_ENGINES];
 
 } ASP_HkTlm_t;
+#pragma pack(pop)
+
+/* ASP_ProgressTlm_t. */
+#pragma pack(push, 1)
+typedef struct
+{
+    CFE_MSG_TelemetryHeader_t tlmHeader;
+
+    /* Progress indicators. */
+    uint32 stepCount;
+    uint32 programCounter;
+
+    /* Engine index. */
+    uint8 engineIndex;
+
+    /* Null-terminated progress message provided by the script. */
+    char message[ASP_MAX_PROGRESS_MSG_LEN];
+
+} ASP_ProgressTlm_t;
 #pragma pack(pop)
 
 #endif

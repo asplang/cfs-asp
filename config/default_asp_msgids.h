@@ -13,5 +13,8 @@
 #ifndef ASP_HK_TLM_MID
 #define ASP_HK_TLM_MID          0x08D2
 #endif
+#ifndef ASP_PROGRESS_TLM_MID
+#define ASP_PROGRESS_TLM_MID    0x08D3
+#endif
 
 #endif

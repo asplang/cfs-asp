@@ -32,7 +32,7 @@ AspRunResult AspFunc_send_command
      AspDataEntry *payload,
      AspDataEntry **returnValue)
 {
-    ASP_EngineContext_t *context =
+    const ASP_EngineContext_t *context =
         (ASP_EngineContext_t *)AspContext(engine);
 
     if (!AspIsInteger(msg_id) || !AspIsInteger(fcn_code) ||
@@ -98,7 +98,7 @@ AspRunResult AspFunc_send_telemetry
      AspDataEntry *payload,
      AspDataEntry **returnValue)
 {
-    ASP_EngineContext_t *context =
+    const ASP_EngineContext_t *context =
         (ASP_EngineContext_t *)AspContext(engine);
 
     if (!AspIsInteger(msg_id) || !AspIsString(payload))
@@ -439,7 +439,7 @@ AspRunResult AspFunc_get_receive_timeout_abort
     (AspEngine *engine,
      AspDataEntry **returnValue)
 {
-    ASP_EngineContext_t *context =
+    const ASP_EngineContext_t *context =
         (ASP_EngineContext_t *)AspContext(engine);
 
     /* Return the current value. */
@@ -473,7 +473,7 @@ AspRunResult AspFunc_get_default_poll_period
     (AspEngine *engine,
      AspDataEntry **returnValue)
 {
-    ASP_EngineContext_t *context =
+    const ASP_EngineContext_t *context =
         (ASP_EngineContext_t *)AspContext(engine);
 
     /* Return the current value. */

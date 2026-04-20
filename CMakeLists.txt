@@ -21,6 +21,7 @@ add_custom_command(
 add_cfe_app(asp
     fsw/src/asp_app.c
     fsw/src/asp_script_print.c
+    fsw/src/asp_script_report.c
     fsw/src/asp_script_msg.c
     fsw/src/asp_script_codec.c
     fsw/src/asp_script_time.c

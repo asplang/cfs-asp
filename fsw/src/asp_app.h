@@ -51,6 +51,7 @@
 typedef struct
 {
     uint8 engineIndex;
+    ASP_EngineStatusTlm_t *engineStatusTlm;
     bool isWaiting, abortOnTimeout, noTimeout;
     CFE_TIME_SysTime_t wakeupTime, timeoutTime;
     CFE_TIME_SysTime_t defaultPollPeriod, pollPeriod;

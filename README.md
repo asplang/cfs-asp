@@ -47,6 +47,10 @@ Others must be set explicitly.
     - The maximum length of the arguments string that is passed to a script
       via the `START_SCRIPT` command. Defaults to 128 bytes.
 
+- `ASP_MAX_PROGRESS_MSG_LEN`:
+    - The maximum length of the text string in the progress telemetry message.
+      Defaults to 128 bytes.
+
 - `ASP_MAX_CMD_PAYLOAD_LEN`:
     - The maximum number of bytes in the payload of a command message sent via
       the script-callable `send_command` function. Defaults to 1024.

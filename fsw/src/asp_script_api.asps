@@ -13,6 +13,10 @@ import math
 # Print function. Generates an information event.
 def print(*values, sep = ' ') = AspFunc_print
 
+# Progress report function. Sends a script progress telemetry message with the
+# given message and some other progress indicators.
+def report(message) = AspFunc_report
+
 #
 # Message sending functions.
 #

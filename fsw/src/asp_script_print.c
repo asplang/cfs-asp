@@ -13,7 +13,7 @@ AspRunResult AspFunc_print
      AspDataEntry *sep,
      AspDataEntry **returnValue)
 {
-    ASP_EngineContext_t *context =
+    const ASP_EngineContext_t *context =
         (ASP_EngineContext_t *)AspContext(engine);
 
     /* Stringized value(s), separating with the specified separator. */
